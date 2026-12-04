@@ -9,7 +9,14 @@ import {
   AdminUser,
   ManualRoutine,
 } from '../../types';
-import { CLASS_LEVELS, STREAMS_FOR_CLASS, ACADEMY_ROOMS, MAX_CONCURRENT_ROOMS } from '../../utils/academicUtils';
+import {
+  CLASS_LEVELS,
+  STREAMS_FOR_CLASS,
+  ACADEMY_ROOMS,
+  MAX_CONCURRENT_ROOMS,
+  getRoutineSessionDisplayLabel,
+  normalizeRoutineSessionCode,
+} from '../../utils/academicUtils';
 import { evaluateSectionAuthorization, hasPermission } from '../../utils/auth';
 import { SectionAuthHeader } from '../common/SectionAuthHeader';
 import { RoutinePrintModal } from './RoutinePrintModal';
@@ -153,6 +160,7 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
   const [isManualRoutineModalOpen, setIsManualRoutineModalOpen] = useState(false);
   const [editingManualRoutine, setEditingManualRoutine] = useState<ManualRoutine | null>(null);
   const [expandedManualRoutineId, setExpandedManualRoutineId] = useState<string | null>(null);
+  const [manualRoutineSessionFilter, setManualRoutineSessionFilter] = useState<'all' | '2026' | '2027'>('all');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -425,6 +433,7 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
     }
 
     if (syncOptions?.syncToTimetable && onBulkAddTimetableSlots) {
+      const targetSessionCode = normalizeRoutineSessionCode(routine.academicSession);
       const mappedSlots: TimetableSlot[] = routine.slots.map((ms, idx) => ({
         id: `TS-MR-${routine.id}-${idx}-${Date.now()}`,
         day: ms.day,
@@ -443,10 +452,14 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
         customFacultyName: ms.facultyName,
         isManual: true,
         manualRoutineId: routine.id,
+        academicSession: routine.academicSession,
       }));
 
       const replacePredicate = syncOptions.replaceExisting
         ? (existing: TimetableSlot) => {
+            if (normalizeRoutineSessionCode(existing.academicSession) !== targetSessionCode) {
+              return false;
+            }
             if (routine.routineType === 'faculty' && routine.facultyId) {
               return existing.facultyId === routine.facultyId;
             }
@@ -519,6 +532,7 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
       customFacultyName: ms.facultyName,
       isManual: true,
       manualRoutineId: mr.id,
+      academicSession: mr.academicSession,
     }));
 
     const replacePredicate = (existing: TimetableSlot) => existing.manualRoutineId === mr.id;
@@ -1217,10 +1231,22 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
       )}
 
       {/* TAB: MANUAL ROUTINE BUILDER & SAVED CUSTOM ROUTINES */}
-      {activeTab === 'manual-routine' && (
+      {activeTab === 'manual-routine' && (() => {
+        const session2026Count = manualRoutines.filter(
+          (mr) => normalizeRoutineSessionCode(mr.academicSession) === '2026'
+        ).length;
+        const session2027Count = manualRoutines.filter(
+          (mr) => normalizeRoutineSessionCode(mr.academicSession) === '2027'
+        ).length;
+        const displayedManualRoutines = manualRoutines.filter((mr) => {
+          if (manualRoutineSessionFilter === 'all') return true;
+          return normalizeRoutineSessionCode(mr.academicSession) === manualRoutineSessionFilter;
+        });
+
+        return (
         <div className="space-y-6">
           {/* Header Banner */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1256,6 +1282,51 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
                 </span>
               )}
             </div>
+
+            {/* Academic Session Filter Bar */}
+            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mr-1">
+                  Academic Session:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setManualRoutineSessionFilter('all')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    manualRoutineSessionFilter === 'all'
+                      ? 'bg-slate-900 text-amber-300 shadow-xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  All Sessions ({manualRoutines.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setManualRoutineSessionFilter('2026')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    manualRoutineSessionFilter === '2026'
+                      ? 'bg-purple-700 text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  Session 2026 ({session2026Count})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setManualRoutineSessionFilter('2027')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    manualRoutineSessionFilter === '2027'
+                      ? 'bg-teal-700 text-white shadow-xs'
+                      : 'bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100'
+                  }`}
+                >
+                  New Session 2027 ({session2027Count})
+                </button>
+              </div>
+              <span className="text-[11px] text-slate-500 font-medium">
+                CBSE (1–12) & W.B. (11–12): Apr–Mar • W.B. (1–10): Jan–Dec
+              </span>
+            </div>
           </div>
 
           {/* Empty State or Saved Manual Routines List */}
@@ -1281,12 +1352,43 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
                 </button>
               )}
             </div>
+          ) : displayedManualRoutines.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-3">
+              <p className="text-sm font-bold text-slate-800">
+                No manual routines saved for {manualRoutineSessionFilter === '2027' ? 'New Session 2027' : 'Session 2026'}.
+              </p>
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setManualRoutineSessionFilter('all')}
+                  className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-lg cursor-pointer"
+                >
+                  Show All Sessions
+                </button>
+                {canManageTimetable && (
+                  <button
+                    type="button"
+                    onClick={handleOpenCreateManualRoutine}
+                    className="px-3.5 py-1.5 bg-purple-700 hover:bg-purple-600 text-white font-bold text-xs rounded-lg cursor-pointer"
+                  >
+                    + Create Routine for {manualRoutineSessionFilter}
+                  </button>
+                )}
+              </div>
+            </div>
           ) : (
             <div className="space-y-4">
-              {manualRoutines.map((mr) => {
+              {displayedManualRoutines.map((mr) => {
                 const isExpanded = expandedManualRoutineId === mr.id;
                 const activeDaysCount = new Set(mr.slots.map((s) => s.day)).size;
                 const linkedFaculty = mr.facultyId ? faculty.find((f) => f.id === mr.facultyId) : undefined;
+                const sessionCode = normalizeRoutineSessionCode(mr.academicSession);
+                const formattedSession = getRoutineSessionDisplayLabel(
+                  mr.academicSession,
+                  mr.curriculum,
+                  mr.classLevel,
+                  mr.routineType
+                );
                 const scopeLabel =
                   mr.routineType === 'class'
                     ? `Class ${mr.classLevel || '10'}${mr.stream && mr.stream !== 'General' ? ` • ${mr.stream}` : ''}`
@@ -1319,11 +1421,15 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
                               {mr.curriculum}
                             </span>
                           )}
-                          {mr.academicSession && (
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-200">
-                              Session: {mr.academicSession}
-                            </span>
-                          )}
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                              sessionCode === '2027'
+                                ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                : 'bg-white text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            Session: {formattedSession}
+                          </span>
                           {mr.syncedToTimetable ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
                               <CheckCircle2 className="w-3 h-3" />
@@ -1530,7 +1636,8 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB: ROOM ALLOCATION & CAPACITY (MAX 6 OF 8 ROOMS) */}
       {activeTab === 'room-allocation' && (
@@ -2181,6 +2288,8 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
           timetable={timetable}
           defaultClassLevel={selectedClassRoutine}
           defaultStream={selectedStreamRoutine}
+          defaultCurriculum={selectedRoutineCurriculum !== 'all' ? selectedRoutineCurriculum : 'CBSE'}
+          defaultAcademicSession={manualRoutineSessionFilter === '2027' ? '2027' : '2026'}
           defaultFacultyId={selectedFacultyId}
           onSave={handleSaveManualRoutine}
           onClose={() => {

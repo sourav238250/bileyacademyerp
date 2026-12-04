@@ -1,10 +1,13 @@
 import { jsPDF } from 'jspdf';
 import { Faculty, Subject, TimetableSlot, ClassLevel, StreamType, ManualRoutine } from '../types';
+import { getRoutineSessionDisplayLabel, isAprilToMarchCalendar, normalizeRoutineSessionCode } from './academicUtils';
 
 export interface RoutinePDFOptions {
   type: 'class' | 'faculty' | 'manual';
   classLevel?: ClassLevel | string;
   stream?: StreamType | string;
+  curriculum?: 'CBSE' | 'W.B. Board';
+  academicSession?: string;
   facultyMember?: Faculty;
   manualRoutine?: ManualRoutine;
   timetable: TimetableSlot[];
@@ -18,12 +21,34 @@ export function generateRoutinePDF(options: RoutinePDFOptions): jsPDF {
     type,
     classLevel = '10',
     stream = 'General',
+    curriculum,
+    academicSession,
     facultyMember,
     manualRoutine,
     timetable,
     faculty,
     subjects,
   } = options;
+
+  const resolvedCurriculum = manualRoutine?.curriculum || curriculum;
+  const resolvedClassLevel = manualRoutine?.classLevel || classLevel;
+  const resolvedSessionLabel = getRoutineSessionDisplayLabel(
+    academicSession || manualRoutine?.academicSession,
+    resolvedCurriculum,
+    resolvedClassLevel,
+    type === 'manual' ? manualRoutine?.routineType : type
+  );
+  const resolvedSessionCode = normalizeRoutineSessionCode(
+    academicSession || manualRoutine?.academicSession
+  );
+  const badgeSessionText =
+    type === 'manual' && manualRoutine?.routineType !== 'class'
+      ? `Session: ${resolvedSessionCode}`
+      : resolvedCurriculum && resolvedCurriculum !== 'Combined'
+      ? isAprilToMarchCalendar(resolvedCurriculum, resolvedClassLevel)
+        ? `Session: ${resolvedSessionCode === '2027' ? '2027–28' : '2026–27'} (Apr–Mar)`
+        : `Session: ${resolvedSessionCode} (Jan–Dec)`
+      : `Session: ${resolvedSessionCode}`;
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -59,7 +84,12 @@ export function generateRoutinePDF(options: RoutinePDFOptions): jsPDF {
           isManual: true,
         }))
       : type === 'class'
-      ? timetable.filter((s) => s.classLevel === classLevel && (classLevel === '11' || classLevel === '12' ? s.stream === stream : true))
+      ? timetable.filter(
+          (s) =>
+            s.classLevel === classLevel &&
+            (classLevel === '11' || classLevel === '12' ? s.stream === stream : true) &&
+            (!curriculum || s.curriculum === curriculum)
+        )
       : timetable.filter((s) => s.facultyId === facultyMember?.id);
 
   // Group slots by day
@@ -83,13 +113,13 @@ export function generateRoutinePDF(options: RoutinePDFOptions): jsPDF {
     doc.rect(margin, y, contentWidth, 8, 'F');
     doc.setTextColor(245, 158, 11); // amber-500
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
+    doc.setFontSize(7.5);
     const subTitle =
       type === 'manual' && manualRoutine
-        ? `BILEY ACADEMY • ${manualRoutine.title.toUpperCase()} • ${manualRoutine.academicSession || '2026–2027'}`
+        ? `BILEY ACADEMY • ${manualRoutine.title.toUpperCase()} • ${resolvedSessionLabel}`
         : type === 'class'
-        ? `BILEY ACADEMY • CLASS ${classLevel} (${stream}) OFFICIAL ROUTINE • 2026–2027`
-        : `BILEY ACADEMY • ${facultyMember?.name?.toUpperCase()} FACULTY DUTY SCHEDULE • 2026–2027`;
+        ? `BILEY ACADEMY • CLASS ${classLevel} (${stream}) OFFICIAL ROUTINE • ${resolvedSessionLabel}`
+        : `BILEY ACADEMY • ${facultyMember?.name?.toUpperCase()} FACULTY DUTY SCHEDULE • ${resolvedSessionLabel}`;
     doc.text(subTitle, margin + 4, y + 5.5);
     y += 12;
   };
@@ -122,14 +152,14 @@ export function generateRoutinePDF(options: RoutinePDFOptions): jsPDF {
   const badgeTitle =
     type === 'manual' ? 'MANUAL ROUTINE' : type === 'class' ? 'CLASS ROUTINE' : 'FACULTY SCHEDULE';
   doc.setFillColor(245, 158, 11); // amber-500
-  doc.roundedRect(pageWidth - margin - 52, y + 4, 46, 16, 2, 2, 'F');
+  doc.roundedRect(pageWidth - margin - 60, y + 4, 54, 16, 2, 2, 'F');
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
-  doc.text(badgeTitle, pageWidth - margin - 29, y + 10, { align: 'center' });
-  doc.setFontSize(7);
+  doc.text(badgeTitle, pageWidth - margin - 33, y + 10, { align: 'center' });
+  doc.setFontSize(6.5);
   doc.setFont('helvetica', 'normal');
-  doc.text(`Session: ${manualRoutine?.academicSession || '2026–2027'}`, pageWidth - margin - 29, y + 15, { align: 'center' });
+  doc.text(badgeSessionText, pageWidth - margin - 33, y + 15.5, { align: 'center' });
 
   y += 28;
 

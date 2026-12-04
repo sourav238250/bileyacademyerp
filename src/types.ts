@@ -441,6 +441,7 @@ export interface TimetableSlot {
   customFacultyName?: string;
   isManual?: boolean;
   manualRoutineId?: string;
+  academicSession?: string;
 }
 
 export interface ManualRoutineSlot {

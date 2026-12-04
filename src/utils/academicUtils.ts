@@ -419,6 +419,79 @@ export function getSessionDisplayLabel(
 }
 
 /**
+ * Normalizes any stored routine academicSession string into canonical '2026' or '2027'.
+ * Carefully distinguishes '2026–2027' / '2026-27' (Session 2026) from '2027' / '2027–2028' (Session 2027).
+ */
+export function normalizeRoutineSessionCode(sessionInput?: string): '2026' | '2027' {
+  if (!sessionInput) return '2026';
+  const trimmed = sessionInput.trim();
+  if (
+    trimmed === '2027' ||
+    trimmed.startsWith('2027') ||
+    trimmed.includes('2027–2028') ||
+    trimmed.includes('2027-2028') ||
+    trimmed.includes('2027–28') ||
+    trimmed.includes('2027-28') ||
+    trimmed.includes('New Session 2027') ||
+    trimmed.includes('Apr 2027') ||
+    trimmed.includes('Jan – Dec 2027') ||
+    trimmed.includes('Jan-Dec 2027')
+  ) {
+    return '2027';
+  }
+  return '2026';
+}
+
+/**
+ * Resolves the board- & class-aware academic session display label for Manual Routines & Timetable PDFs.
+ * - Class scope with CBSE or W.B. Board 11–12: April to March (e.g. "2026–27 (Apr 2026 – Mar 2027)")
+ * - Class scope with W.B. Board 1–10: January to December (e.g. "2026 (Jan – Dec 2026)")
+ * - Combined / Faculty / Custom scope: mixed board label (e.g. "2026 (WB 1–10 Jan–Dec / CBSE & WB 11–12 Apr–Mar)")
+ */
+export function getRoutineSessionDisplayLabel(
+  sessionInput?: string,
+  curriculum?: CurriculumBoard | 'Combined' | string,
+  classLevel?: ClassLevel | string,
+  routineType?: 'class' | 'faculty' | 'custom'
+): string {
+  const code = normalizeRoutineSessionCode(sessionInput);
+  if (routineType === 'class' || (curriculum && curriculum !== 'Combined')) {
+    const resolvedBoard = curriculum === 'Combined' ? undefined : curriculum;
+    return getSessionDisplayLabel(code, resolvedBoard, classLevel);
+  }
+  return getSessionDisplayLabel(code, undefined, undefined);
+}
+
+/**
+ * Returns the canonical start date (YYYY-MM-DD) for a routine's Academic Session & board/class calendar.
+ */
+export function getRoutineDefaultEffectiveDate(
+  sessionCode: '2026' | '2027',
+  curriculum?: CurriculumBoard | 'Combined' | string,
+  classLevel?: ClassLevel | string,
+  routineType?: 'class' | 'faculty' | 'custom'
+): string {
+  const isClassAprMar =
+    (routineType === 'class' || !routineType) &&
+    curriculum !== 'Combined' &&
+    isAprilToMarchCalendar(curriculum || 'CBSE', classLevel);
+
+  const isClassWbJanDec =
+    (routineType === 'class' || !routineType) &&
+    curriculum === 'W.B. Board' &&
+    !isAprilToMarchCalendar('W.B. Board', classLevel);
+
+  if (sessionCode === '2027') {
+    if (isClassAprMar) return '2027-04-01';
+    if (isClassWbJanDec) return '2027-01-01';
+    return '2027-01-01';
+  }
+  if (isClassAprMar) return '2026-04-01';
+  if (isClassWbJanDec) return '2026-01-01';
+  return '2026-04-01';
+}
+
+/**
  * Resolves the academic session ('2026' or '2027') for a student.
  * CBSE (Classes 1–12) & W.B. Board (Classes 11–12) follow April to March (Jan–Mar 2027 belong to Session 2026–27).
  * W.B. Board (Classes 1–10) follows January to December.

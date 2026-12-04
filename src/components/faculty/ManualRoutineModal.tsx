@@ -14,6 +14,10 @@ import {
   CLASS_LEVELS,
   MAX_CONCURRENT_ROOMS,
   STREAMS_FOR_CLASS,
+  getRoutineDefaultEffectiveDate,
+  getRoutineSessionDisplayLabel,
+  isAprilToMarchCalendar,
+  normalizeRoutineSessionCode,
 } from '../../utils/academicUtils';
 import {
   CalendarDays,
@@ -26,6 +30,7 @@ import {
   Trash2,
   X,
   AlertCircle,
+  RotateCcw,
 } from 'lucide-react';
 
 interface ManualRoutineModalProps {
@@ -35,6 +40,8 @@ interface ManualRoutineModalProps {
   timetable: TimetableSlot[];
   defaultClassLevel?: ClassLevel;
   defaultStream?: StreamType;
+  defaultCurriculum?: 'CBSE' | 'W.B. Board' | 'Combined';
+  defaultAcademicSession?: '2026' | '2027';
   defaultFacultyId?: string;
   onSave: (
     routine: ManualRoutine,
@@ -78,14 +85,6 @@ const BATCH_OPTIONS: BatchShift[] = [
   'Weekend Intensive (Sat-Sun)',
 ];
 
-const SESSION_OPTIONS = [
-  '2026–2027 (CBSE & W.B. 11–12 Apr–Mar)',
-  '2027–2028 (CBSE & W.B. 11–12 Apr–Mar)',
-  'New Session 2027 (W.B. 1–10 Jan–Dec)',
-  '2026 (W.B. 1–10 Jan–Dec)',
-  '2026–2027',
-];
-
 export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
   existingRoutine,
   faculty,
@@ -93,33 +92,47 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
   timetable,
   defaultClassLevel = '10',
   defaultStream = 'General',
+  defaultCurriculum = 'CBSE',
+  defaultAcademicSession = '2026',
   defaultFacultyId,
   onSave,
   onClose,
 }) => {
+  const initialRoutineType = existingRoutine?.routineType || 'class';
+  const initialClassLevel = existingRoutine?.classLevel || defaultClassLevel;
+  const initialCurriculum = existingRoutine?.curriculum || defaultCurriculum;
+  const initialSessionCode: '2026' | '2027' = normalizeRoutineSessionCode(
+    existingRoutine?.academicSession || defaultAcademicSession
+  );
+
   const [title, setTitle] = useState(
     existingRoutine?.title || `Manual Routine • Class ${defaultClassLevel}`
   );
   const [routineType, setRoutineType] = useState<'class' | 'faculty' | 'custom'>(
-    existingRoutine?.routineType || 'class'
+    initialRoutineType
   );
-  const [classLevel, setClassLevel] = useState<ClassLevel>(
-    existingRoutine?.classLevel || defaultClassLevel
-  );
+  const [classLevel, setClassLevel] = useState<ClassLevel>(initialClassLevel);
   const [stream, setStream] = useState<StreamType>(
     existingRoutine?.stream || defaultStream
   );
   const [curriculum, setCurriculum] = useState<'CBSE' | 'W.B. Board' | 'Combined'>(
-    existingRoutine?.curriculum || 'CBSE'
+    initialCurriculum
   );
   const [facultyId, setFacultyId] = useState<string>(
     existingRoutine?.facultyId || defaultFacultyId || faculty[0]?.id || ''
   );
-  const [academicSession, setAcademicSession] = useState<string>(
-    existingRoutine?.academicSession || '2026–2027'
-  );
+  const [sessionCode, setSessionCode] = useState<'2026' | '2027'>(initialSessionCode);
   const [effectiveFrom, setEffectiveFrom] = useState<string>(
-    existingRoutine?.effectiveFrom || new Date().toISOString().split('T')[0]
+    existingRoutine?.effectiveFrom ||
+      getRoutineDefaultEffectiveDate(
+        initialSessionCode,
+        initialRoutineType === 'class' ? initialCurriculum : undefined,
+        initialRoutineType === 'class' ? initialClassLevel : undefined,
+        initialRoutineType
+      )
+  );
+  const [effectiveFromTouched, setEffectiveFromTouched] = useState<boolean>(
+    !!existingRoutine?.effectiveFrom
   );
   const [notes, setNotes] = useState<string>(existingRoutine?.notes || '');
 
@@ -131,6 +144,38 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
   const [syncToTimetable, setSyncToTimetable] = useState<boolean>(false);
   const [replaceExisting, setReplaceExisting] = useState<boolean>(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  const recommendedEffectiveFrom = getRoutineDefaultEffectiveDate(
+    sessionCode,
+    routineType === 'class' ? curriculum : undefined,
+    routineType === 'class' ? classLevel : undefined,
+    routineType
+  );
+
+  const resolvedSessionLabel = getRoutineSessionDisplayLabel(
+    sessionCode,
+    routineType === 'class' ? curriculum : undefined,
+    routineType === 'class' ? classLevel : undefined,
+    routineType
+  );
+
+  const syncEffectiveDateIfUntouched = (
+    nextSession: '2026' | '2027',
+    nextCurriculum: 'CBSE' | 'W.B. Board' | 'Combined',
+    nextClassLevel: ClassLevel,
+    nextRoutineType: 'class' | 'faculty' | 'custom'
+  ) => {
+    if (!effectiveFromTouched && !existingRoutine) {
+      setEffectiveFrom(
+        getRoutineDefaultEffectiveDate(
+          nextSession,
+          nextRoutineType === 'class' ? nextCurriculum : undefined,
+          nextRoutineType === 'class' ? nextClassLevel : undefined,
+          nextRoutineType
+        )
+      );
+    }
+  };
 
   // Quick Row Builder State
   const [selectedDays, setSelectedDays] = useState<ManualRoutineSlot['day'][]>([
@@ -239,7 +284,14 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
       return;
     }
 
-    const cloned: ManualRoutineSlot[] = sourceSlots.map((s, idx) => {
+    const sessionMatchedSlots = sourceSlots.filter((s) =>
+      s.academicSession
+        ? normalizeRoutineSessionCode(s.academicSession) === sessionCode
+        : sessionCode === '2026'
+    );
+    const slotsToClone = sessionMatchedSlots.length > 0 ? sessionMatchedSlots : sourceSlots;
+
+    const cloned: ManualRoutineSlot[] = slotsToClone.map((s, idx) => {
       const subObj = subjects.find((sub) => sub.id === s.subjectId);
       const facObj = faculty.find((f) => f.id === s.facultyId);
       return {
@@ -293,6 +345,8 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
     if (syncToTimetable) {
       const baseTimetable = replaceExisting
         ? timetable.filter((existing) => {
+            const existingSession = normalizeRoutineSessionCode(existing.academicSession);
+            if (existingSession !== sessionCode) return true;
             if (routineType === 'faculty' && facultyId) {
               return existing.facultyId !== facultyId;
             }
@@ -340,7 +394,7 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
       stream: routineType === 'class' ? stream : undefined,
       curriculum: routineType === 'class' ? curriculum : undefined,
       facultyId: routineType === 'faculty' ? facultyId : undefined,
-      academicSession,
+      academicSession: resolvedSessionLabel,
       effectiveFrom,
       notes: notes.trim() || undefined,
       slots,
@@ -352,19 +406,52 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
     onSave(routine, { syncToTimetable, replaceExisting });
   };
 
+  const isUniformAprMar =
+    routineType === 'class' &&
+    curriculum !== 'Combined' &&
+    isAprilToMarchCalendar(curriculum, classLevel);
+
+  const isWbJanDec =
+    routineType === 'class' &&
+    curriculum === 'W.B. Board' &&
+    !isAprilToMarchCalendar('W.B. Board', classLevel);
+
+  const sessionCard2026Subtitle = isUniformAprMar
+    ? `April 2026 – March 2027 (${curriculum} Cls ${classLevel})`
+    : isWbJanDec
+    ? `January 2026 – December 2026 (W.B. Board Cls ${classLevel})`
+    : 'CBSE & WB 11–12: Apr 2026–Mar 2027 • WB 1–10: Jan–Dec 2026';
+
+  const sessionCard2027Subtitle = isUniformAprMar
+    ? `April 2027 – March 2028 (${curriculum} Cls ${classLevel})`
+    : isWbJanDec
+    ? `January 2027 – December 2027 (W.B. Board Cls ${classLevel})`
+    : 'CBSE & WB 11–12: Apr 2027–Mar 2028 • WB 1–10: Jan–Dec 2027';
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto">
       <div className="relative w-full max-w-5xl bg-white rounded-2xl shadow-2xl overflow-hidden my-4 border border-slate-200 max-h-[92vh] flex flex-col">
         {/* Header */}
-        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-black">
+        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0 gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-black shrink-0">
               <CalendarDays className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="font-bold text-base">
-                {existingRoutine ? 'Edit Manual Routine' : 'Create Manual Routine'}
-              </h3>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-bold text-base">
+                  {existingRoutine ? 'Edit Manual Routine' : 'Create Manual Routine'}
+                </h3>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                    sessionCode === '2027'
+                      ? 'bg-teal-900/70 text-teal-200 border-teal-600'
+                      : 'bg-slate-800 text-amber-300 border-slate-700'
+                  }`}
+                >
+                  {resolvedSessionLabel}
+                </span>
+              </div>
               <p className="text-[11px] text-slate-400">
                 Build a custom weekly schedule manually for any class, batch, or faculty member.
               </p>
@@ -427,6 +514,7 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
                   onChange={(e) => {
                     const nextType = e.target.value as 'class' | 'faculty' | 'custom';
                     setRoutineType(nextType);
+                    syncEffectiveDateIfUntouched(sessionCode, curriculum, classLevel, nextType);
                     if (!existingRoutine) {
                       if (nextType === 'class') setTitle(`Manual Routine • Class ${classLevel}`);
                       else if (nextType === 'faculty') {
@@ -446,7 +534,7 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {routineType === 'class' && (
                 <>
                   <div>
@@ -456,6 +544,7 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
                       onChange={(e) => {
                         const cls = e.target.value as ClassLevel;
                         setClassLevel(cls);
+                        syncEffectiveDateIfUntouched(sessionCode, curriculum, cls, routineType);
                         const validStreams = STREAMS_FOR_CLASS[cls];
                         if (!validStreams.includes(stream)) setStream(validStreams[0] as StreamType);
                         const sub = subjects.find((s) => s.classLevel === cls);
@@ -496,6 +585,7 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
                       onChange={(e) => {
                         const val = e.target.value as 'CBSE' | 'W.B. Board' | 'Combined';
                         setCurriculum(val);
+                        syncEffectiveDateIfUntouched(sessionCode, val, classLevel, routineType);
                         if (val !== 'Combined') setDraftCurriculum(val);
                       }}
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
@@ -509,7 +599,7 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
               )}
 
               {routineType === 'faculty' && (
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-2 lg:col-span-3">
                   <label className="block font-semibold text-slate-700 mb-1">Target Faculty Member</label>
                   <select
                     value={facultyId}
@@ -527,33 +617,123 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
                   </select>
                 </div>
               )}
+            </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Academic Session</label>
-                <select
-                  value={academicSession}
-                  onChange={(e) => setAcademicSession(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
-                >
-                  {SESSION_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
+            {/* Academic Session Selector (Board & Class-Aware) */}
+            <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="font-bold text-slate-800 uppercase tracking-wider text-[10px]">
+                  Academic Session * (Auto-Synced to Board & Class Calendar)
+                </label>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                  Active Label: {resolvedSessionLabel}
+                </span>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSessionCode('2026');
+                    syncEffectiveDateIfUntouched('2026', curriculum, classLevel, routineType);
+                  }}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    sessionCode === '2026'
+                      ? 'bg-slate-900 text-white border-slate-900 shadow-xs ring-2 ring-amber-400/70'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-xs">
+                      {isUniformAprMar ? 'Current Session 2026–27' : 'Current Session 2026'}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                        sessionCode === '2026'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-white text-slate-600 border border-slate-200'
+                      }`}
+                    >
+                      {isUniformAprMar ? 'Apr–Mar' : isWbJanDec ? 'Jan–Dec' : 'Session 2026'}
+                    </span>
+                  </div>
+                  <p
+                    className={`text-[11px] mt-1 ${
+                      sessionCode === '2026' ? 'text-slate-300' : 'text-slate-500'
+                    }`}
+                  >
+                    {sessionCard2026Subtitle}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSessionCode('2027');
+                    syncEffectiveDateIfUntouched('2027', curriculum, classLevel, routineType);
+                  }}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    sessionCode === '2027'
+                      ? 'bg-teal-800 text-white border-teal-900 shadow-xs ring-2 ring-teal-300'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-teal-50/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-xs">
+                      {isUniformAprMar ? 'New Session 2027–28' : 'New Session 2027'}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                        sessionCode === '2027'
+                          ? 'bg-teal-300 text-teal-950'
+                          : 'bg-teal-100 text-teal-800 border border-teal-200'
+                      }`}
+                    >
+                      {isUniformAprMar ? 'Apr–Mar' : isWbJanDec ? 'Jan–Dec' : 'New Intake'}
+                    </span>
+                  </div>
+                  <p
+                    className={`text-[11px] mt-1 ${
+                      sessionCode === '2027' ? 'text-teal-100' : 'text-slate-500'
+                    }`}
+                  >
+                    {sessionCard2027Subtitle}
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Effective From</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-semibold text-slate-700">Effective From</label>
+                  {effectiveFrom !== recommendedEffectiveFrom && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEffectiveFrom(recommendedEffectiveFrom);
+                        setEffectiveFromTouched(false);
+                      }}
+                      className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-700 hover:underline cursor-pointer"
+                      title={`Reset to session start date (${recommendedEffectiveFrom})`}
+                    >
+                      <RotateCcw className="w-2.5 h-2.5" />
+                      <span>Use Session Start</span>
+                    </button>
+                  )}
+                </div>
                 <input
                   type="date"
                   value={effectiveFrom}
-                  onChange={(e) => setEffectiveFrom(e.target.value)}
+                  onChange={(e) => {
+                    setEffectiveFrom(e.target.value);
+                    setEffectiveFromTouched(true);
+                  }}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
                 />
               </div>
 
-              <div className={routineType === 'class' ? 'sm:col-span-2 lg:col-span-3' : 'sm:col-span-2'}>
+              <div className="sm:col-span-2">
                 <label className="block font-semibold text-slate-700 mb-1">Remarks / Instructions (Optional)</label>
                 <input
                   type="text"
@@ -983,7 +1163,8 @@ export const ManualRoutineModal: React.FC<ManualRoutineModalProps> = ({
                     Replace existing live slots for{' '}
                     {routineType === 'class'
                       ? `Class ${classLevel} (${curriculum})`
-                      : faculty.find((f) => f.id === facultyId)?.name || 'this faculty'}
+                      : faculty.find((f) => f.id === facultyId)?.name || 'this faculty'}{' '}
+                    ({sessionCode === '2027' ? 'Session 2027' : 'Session 2026'})
                   </span>
                 </label>
               </div>

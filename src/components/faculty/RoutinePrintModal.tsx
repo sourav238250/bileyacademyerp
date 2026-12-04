@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Faculty, Subject, TimetableSlot, ClassLevel, StreamType, ManualRoutine } from '../../types';
 import { InstituteLogo } from '../common/InstituteLogo';
 import { generateRoutinePDF } from '../../utils/routinePdfGenerator';
+import { getRoutineSessionDisplayLabel, normalizeRoutineSessionCode } from '../../utils/academicUtils';
 import { Printer, X, Calendar, User, Clock, MapPin, Phone, FileDown, CheckCircle2 } from 'lucide-react';
 
 interface RoutinePrintModalProps {
@@ -10,6 +11,7 @@ interface RoutinePrintModalProps {
   classLevel?: ClassLevel | string;
   stream?: StreamType | string;
   curriculum?: 'CBSE' | 'W.B. Board';
+  academicSession?: string;
   facultyMember?: Faculty;
   manualRoutine?: ManualRoutine;
   timetable: TimetableSlot[];
@@ -24,6 +26,7 @@ export const RoutinePrintModal: React.FC<RoutinePrintModalProps> = ({
   classLevel = '10',
   stream = 'General',
   curriculum,
+  academicSession,
   facultyMember,
   manualRoutine,
   timetable,
@@ -31,6 +34,16 @@ export const RoutinePrintModal: React.FC<RoutinePrintModalProps> = ({
   subjects,
   onClose,
 }) => {
+  const resolvedSessionLabel = getRoutineSessionDisplayLabel(
+    academicSession || manualRoutine?.academicSession,
+    manualRoutine?.curriculum || curriculum,
+    manualRoutine?.classLevel || classLevel,
+    type === 'manual' ? manualRoutine?.routineType : type
+  );
+  const resolvedSessionCode = normalizeRoutineSessionCode(
+    academicSession || manualRoutine?.academicSession
+  );
+
   const printAreaRef = useRef<HTMLDivElement>(null);
   const [isPrinting, setIsPrinting] = useState(false);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
@@ -61,6 +74,8 @@ export const RoutinePrintModal: React.FC<RoutinePrintModalProps> = ({
         type,
         classLevel,
         stream,
+        curriculum,
+        academicSession: resolvedSessionLabel,
         facultyMember,
         manualRoutine,
         timetable,
@@ -70,10 +85,10 @@ export const RoutinePrintModal: React.FC<RoutinePrintModalProps> = ({
 
       const filename =
         type === 'manual' && manualRoutine
-          ? `Biley_Academy_Manual_${manualRoutine.title.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`
+          ? `Biley_Academy_Manual_${manualRoutine.title.replace(/[^a-zA-Z0-9_-]/g, '_')}_${resolvedSessionCode}.pdf`
           : type === 'class'
-          ? `Biley_Academy_Class_${classLevel}_${stream}_Routine_2026-27.pdf`
-          : `Biley_Academy_Routine_${(facultyMember?.name || 'Faculty').replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+          ? `Biley_Academy_Class_${classLevel}_${stream}_Routine_${resolvedSessionCode}.pdf`
+          : `Biley_Academy_Routine_${(facultyMember?.name || 'Faculty').replace(/[^a-zA-Z0-9_-]/g, '_')}_${resolvedSessionCode}.pdf`;
 
       doc.save(filename);
       setDownloadSuccessNotice(`Downloaded ${filename} successfully!`);
@@ -105,6 +120,7 @@ export const RoutinePrintModal: React.FC<RoutinePrintModalProps> = ({
           customSubjectName: ms.subjectName,
           customFacultyName: ms.facultyName,
           isManual: true,
+          academicSession: manualRoutine.academicSession,
         }))
       : type === 'class'
       ? timetable.filter(
@@ -222,7 +238,7 @@ export const RoutinePrintModal: React.FC<RoutinePrintModalProps> = ({
                   {type === 'manual' ? 'CUSTOM MANUAL ROUTINE' : type === 'class' ? 'CLASS ROUTINE' : 'FACULTY DUTY SCHEDULE'}
                 </span>
                 <p className="text-xs font-bold text-slate-800">
-                  Academic Session: {manualRoutine?.academicSession || '2026 – 2027'}
+                  Academic Session: {resolvedSessionLabel}
                 </p>
                 <p className="text-[11px] text-slate-500 font-medium">
                   {type === 'manual' && manualRoutine
