@@ -239,13 +239,12 @@ export function loadInitialState(): AppStateData {
     const initSub = INITIAL_SUBJECTS.find((s) => s.id === sub.id);
     const resolvedCurriculum = initSub?.curriculum || sub.curriculum || (sub.id.startsWith('SUB-WB-') ? 'W.B. Board' : 'CBSE');
     if (initSub) {
-      const isClass1To5 = ['1', '2', '3', '4', '5'].includes(sub.classLevel);
-      const isClass6To8MathOrSci = ['6', '7', '8'].includes(sub.classLevel) && ['Mathematics', 'Science'].includes(sub.name);
+      const isClass1To10 = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'].includes(sub.classLevel);
+      const isWbClass11To12 = resolvedCurriculum === 'W.B. Board' && ['11', '12'].includes(sub.classLevel);
       const isComputerSubject = sub.id.includes('-CA') || sub.name.toLowerCase().includes('computer') || sub.name.toLowerCase().includes('ict') || sub.name.toLowerCase().includes('informatics');
-      const shouldOverrideFaculty = isClass1To5 || isClass6To8MathOrSci || isComputerSubject || [
-        'SUB-08-SCI', 'SUB-09-SCI', 'SUB-10-SCI', 'SUB-11-CHEM', 'SUB-12-CHEM', 'SUB-07-SCI',
-        'SUB-09-MATH', 'SUB-10-MATH', 'SUB-11-MATH', 'SUB-12-MATH',
-        'SUB-06-MATH', 'SUB-06-SCI', 'SUB-07-MATH', 'SUB-08-MATH'
+      const shouldOverrideFaculty = isClass1To10 || isWbClass11To12 || isComputerSubject || [
+        'SUB-11-CHEM', 'SUB-12-CHEM',
+        'SUB-11-MATH', 'SUB-12-MATH'
       ].includes(sub.id);
       return {
         ...sub,
@@ -255,7 +254,7 @@ export function loadInitialState(): AppStateData {
         textbook: initSub.textbook,
         description: initSub.description,
         facultyId: shouldOverrideFaculty ? initSub.facultyId : (sub.facultyId || initSub.facultyId),
-        weeklyHours: isComputerSubject ? initSub.weeklyHours : (sub.weeklyHours || initSub.weeklyHours),
+        weeklyHours: (isComputerSubject || isWbClass11To12) ? initSub.weeklyHours : (sub.weeklyHours || initSub.weeklyHours),
         teachingMode: initSub.teachingMode || sub.teachingMode,
       };
     }
@@ -281,12 +280,21 @@ export function loadInitialState(): AppStateData {
       const combinedSubjectIds = Array.from(new Set([...(fac.assignedSubjectIds || []), ...(initFac.assignedSubjectIds || [])]))
         .filter((id) => validSubjectIds.has(id));
       if (
+        fac.id === 'FAC-01' || fac.name === 'Dr. Anirban Mukherjee' ||
+        fac.id === 'FAC-04' || fac.name === 'Mrs. Poulomi Sen' ||
+        fac.id === 'FAC-06' || fac.name === 'Mrs. Tanusree Maiti' ||
+        fac.id === 'FAC-07' || fac.name === 'Mr. Buddhadev Chakraborty' ||
         fac.id === 'FAC-14' || fac.name === 'Mr. Tanay Mondal' ||
+        fac.id === 'FAC-15' || fac.name === 'Aritri Madam' ||
+        fac.id === 'FAC-16' || fac.name === 'Soumi Madam' ||
+        fac.id === 'FAC-17' || fac.name === 'Ayan Sir' ||
+        fac.id === 'FAC-18' || fac.name === 'NF-2' ||
+        fac.id === 'FAC-19' || fac.name === 'NF-3' ||
         fac.id === 'FAC-05' || fac.name === 'Mr. Sourav Dinda' || fac.name === 'Mr. Rajeshwar Ghosh' ||
         fac.id === 'FAC-02' || fac.name === 'Mr. Pranab Bhattacharjya' || fac.name === 'Mr. Pranab Bhattacharya' || fac.name === 'Prof. Sangeeta Sharma' ||
-        fac.id === 'FAC-10' || fac.name === 'Mrs. Rupa Chakraborty' || fac.name === 'Mr. Ayan Dinda' ||
-        fac.id === 'FAC-09' || fac.name === 'Mr. Soumen Ganguly' || fac.name === 'Mr. Buddhadev Chakraborty' ||
-        fac.id === 'FAC-08' || fac.name === 'Mrs. Tanusree Maiti' || fac.name === 'Mr. Sanjay Dinda' ||
+        fac.id === 'FAC-10' || fac.name === 'Mrs. Rupa Chakraborty' ||
+        fac.id === 'FAC-09' || fac.name === 'Mr. Soumen Ganguly' ||
+        fac.id === 'FAC-08' || fac.name === 'Mr. Sanjay Dinda' ||
         fac.id === 'FAC-03' || fac.name === 'Mr. Soumyadip Dinda' || fac.name === 'Dr. Debabrata Roy' ||
         fac.id === 'FAC-11' || fac.name === 'Mrs. Madhumita Maity Dinda' ||
         fac.id === 'FAC-12' || fac.name === 'Mr. Subhadip Dinda' ||
@@ -499,7 +507,7 @@ export function loadInitialState(): AppStateData {
   const isLegacyRe1Test = loadedDisbursements.length > 0 && loadedDisbursements.every((d) => d.amount === 1);
   const sanitizedDisbursements = isLegacyRe1Test ? INITIAL_DISBURSEMENTS : loadedDisbursements;
 
-  return {
+  const initialState: AppStateData = {
     students: deduplicateById(sanitizedStudents),
     faculty: deduplicatedFaculty,
     subjects: deduplicateById(mergedSubjects),
@@ -542,6 +550,332 @@ export function loadInitialState(): AppStateData {
       return (!Array.isArray(stored) || stored.length === 0) ? INITIAL_BOOK_ISSUES : stored;
     })(),
     authConfig: loadedAuthConfig,
+  };
+
+  const step1 = reconcileClasses5To8Routine2027(initialState).reconciled;
+  const step2 = reconcileClasses9To10Routine2027(step1).reconciled;
+  const step3 = reconcileClasses2To4Routine2027(step2).reconciled;
+  return reconcileClasses11To12Routine2027(step3).reconciled;
+}
+
+/**
+ * Idempotently upgrades pre-2027 persisted states (both localStorage and Firestore cloud snapshots)
+ * to the 2027 Provisional Time Table for Classes 5 to 8 (W.B. Board & CBSE), adding FAC-15/FAC-16
+ * and updating Class 5-8 faculty/subject mappings while preserving Classes 1-4, 9-12, and all user-created manual routines.
+ */
+export function reconcileClasses5To8Routine2027(state: AppStateData): {
+  reconciled: AppStateData;
+  changed: boolean;
+} {
+  const currentTimetable = state.timetable || [];
+  const currentFaculty = state.faculty || [];
+  const currentSubjects = state.subjects || [];
+
+  const needsTimetableUpdate = !currentTimetable.some((s) => s.id === 'TT-WB-05-01');
+  const needsNewFaculty =
+    !currentFaculty.some((f) => f.id === 'FAC-15') ||
+    !currentFaculty.some((f) => f.id === 'FAC-16');
+
+  if (!needsTimetableUpdate && !needsNewFaculty) {
+    return { reconciled: state, changed: false };
+  }
+
+  // 1. Sync Class 5-8 subject faculty & teachingMode mappings
+  const syncedSubjects = currentSubjects.map((sub) => {
+    const initSub = INITIAL_SUBJECTS.find((s) => s.id === sub.id);
+    if (initSub && ['5', '6', '7', '8'].includes(sub.classLevel)) {
+      return {
+        ...sub,
+        facultyId: initSub.facultyId,
+        teachingMode: initSub.teachingMode || sub.teachingMode,
+        description: initSub.description,
+      };
+    }
+    return sub;
+  });
+  const subIdSet = new Set(syncedSubjects.map((s) => s.id));
+  for (const initSub of INITIAL_SUBJECTS) {
+    if (!subIdSet.has(initSub.id)) {
+      syncedSubjects.push(initSub);
+      subIdSet.add(initSub.id);
+    }
+  }
+
+  // 2. Sync faculty assignedSubjectIds & add FAC-15 / FAC-16 if missing
+  const syncedFaculty = currentFaculty.map((fac) => {
+    const initFac = INITIAL_FACULTY.find((f) => f.id === fac.id);
+    if (initFac) {
+      return {
+        ...fac,
+        ...initFac,
+        assignedSubjectIds: initFac.assignedSubjectIds,
+        maxWeeklyHours: initFac.maxWeeklyHours,
+        teachingMode: initFac.teachingMode,
+        bio: initFac.bio,
+      };
+    }
+    return fac;
+  });
+  const facIdSet = new Set(syncedFaculty.map((f) => f.id));
+  for (const initFac of INITIAL_FACULTY) {
+    if (!facIdSet.has(initFac.id)) {
+      syncedFaculty.push(initFac);
+      facIdSet.add(initFac.id);
+    }
+  }
+
+  // 3. Replace non-manual seeded Class 5-8 timetable slots with 2027 PDF slots
+  let nextTimetable = currentTimetable;
+  if (needsTimetableUpdate) {
+    const preservedSlots = currentTimetable.filter(
+      (s) => !['5', '6', '7', '8'].includes(s.classLevel) || !!s.isManual || !!s.manualRoutineId
+    );
+    const newClass5To8Slots = INITIAL_TIMETABLE.filter((s) =>
+      ['5', '6', '7', '8'].includes(s.classLevel)
+    );
+    nextTimetable = deduplicateById([...preservedSlots, ...newClass5To8Slots]);
+  }
+
+  return {
+    reconciled: {
+      ...state,
+      subjects: deduplicateById(syncedSubjects),
+      faculty: deduplicateById(syncedFaculty),
+      timetable: nextTimetable,
+    },
+    changed: true,
+  };
+}
+
+/**
+ * Idempotently upgrades pre-2027 persisted states (both localStorage and Firestore cloud snapshots)
+ * to the 2027 Provisional Time Table for Classes 9 to 10 (W.B. Board & CBSE), adding FAC-17 (Ayan Sir)
+ * and updating Class 9-10 faculty/subject mappings while preserving Classes 1-8, 11-12, and all user-created manual routines.
+ */
+export function reconcileClasses9To10Routine2027(state: AppStateData): {
+  reconciled: AppStateData;
+  changed: boolean;
+} {
+  const currentTimetable = state.timetable || [];
+  const currentFaculty = state.faculty || [];
+  const currentSubjects = state.subjects || [];
+
+  const needsTimetableUpdate = !currentTimetable.some((s) => s.id === 'TT-WB-09-01');
+  const needsNewFaculty = !currentFaculty.some((f) => f.id === 'FAC-17');
+
+  if (!needsTimetableUpdate && !needsNewFaculty) {
+    return { reconciled: state, changed: false };
+  }
+
+  // 1. Sync Class 9-10 subject faculty, teachingMode & description mappings
+  const syncedSubjects = currentSubjects.map((sub) => {
+    const initSub = INITIAL_SUBJECTS.find((s) => s.id === sub.id);
+    if (initSub && ['9', '10'].includes(sub.classLevel)) {
+      return {
+        ...sub,
+        facultyId: initSub.facultyId,
+        teachingMode: initSub.teachingMode || sub.teachingMode,
+        description: initSub.description,
+      };
+    }
+    return sub;
+  });
+  const subIdSet = new Set(syncedSubjects.map((s) => s.id));
+  for (const initSub of INITIAL_SUBJECTS) {
+    if (!subIdSet.has(initSub.id)) {
+      syncedSubjects.push(initSub);
+      subIdSet.add(initSub.id);
+    }
+  }
+
+  // 2. Sync faculty assignedSubjectIds & add FAC-17 (Ayan Sir) if missing
+  const syncedFaculty = currentFaculty.map((fac) => {
+    const initFac = INITIAL_FACULTY.find((f) => f.id === fac.id);
+    if (initFac) {
+      return {
+        ...fac,
+        ...initFac,
+        assignedSubjectIds: initFac.assignedSubjectIds,
+        maxWeeklyHours: initFac.maxWeeklyHours,
+        teachingMode: initFac.teachingMode,
+        bio: initFac.bio,
+      };
+    }
+    return fac;
+  });
+  const facIdSet = new Set(syncedFaculty.map((f) => f.id));
+  for (const initFac of INITIAL_FACULTY) {
+    if (!facIdSet.has(initFac.id)) {
+      syncedFaculty.push(initFac);
+      facIdSet.add(initFac.id);
+    }
+  }
+
+  // 3. Replace non-manual seeded Class 9-10 timetable slots with 2027 PDF slots
+  let nextTimetable = currentTimetable;
+  if (needsTimetableUpdate) {
+    const preservedSlots = currentTimetable.filter(
+      (s) => !['9', '10'].includes(s.classLevel) || !!s.isManual || !!s.manualRoutineId
+    );
+    const newClass9To10Slots = INITIAL_TIMETABLE.filter((s) =>
+      ['9', '10'].includes(s.classLevel)
+    );
+    nextTimetable = deduplicateById([...preservedSlots, ...newClass9To10Slots]);
+  }
+
+  return {
+    reconciled: {
+      ...state,
+      subjects: deduplicateById(syncedSubjects),
+      faculty: deduplicateById(syncedFaculty),
+      timetable: nextTimetable,
+    },
+    changed: true,
+  };
+}
+
+/**
+ * Idempotently upgrades pre-2027 persisted states (both localStorage and Firestore cloud snapshots)
+ * to the 2027 Provisional Time Table for Classes 2 to 4 (W.B. Board & CBSE),
+ * replacing non-manual Class 2-4 timetable slots while preserving Class 1, Classes 5-12, and all user-created manual routines.
+ */
+export function reconcileClasses2To4Routine2027(state: AppStateData): {
+  reconciled: AppStateData;
+  changed: boolean;
+} {
+  const currentTimetable = state.timetable || [];
+  const needsTimetableUpdate = !currentTimetable.some((s) => s.id === 'TT-WB-02-01');
+
+  if (!needsTimetableUpdate) {
+    return { reconciled: state, changed: false };
+  }
+
+  const preservedSlots = currentTimetable.filter(
+    (s) => !['2', '3', '4'].includes(s.classLevel) || !!s.isManual || !!s.manualRoutineId
+  );
+  const newClass2To4Slots = INITIAL_TIMETABLE.filter((s) =>
+    ['2', '3', '4'].includes(s.classLevel)
+  );
+  const nextTimetable = deduplicateById([...preservedSlots, ...newClass2To4Slots]);
+
+  return {
+    reconciled: {
+      ...state,
+      timetable: nextTimetable,
+    },
+    changed: true,
+  };
+}
+
+/**
+ * Idempotently upgrades pre-2027 persisted states (both localStorage and Firestore cloud snapshots)
+ * to the 2027–28 Provisional Time Table for Classes 11 to 12 W.B. Board (WBCHSE, Apr–Mar session),
+ * adding FAC-18 (NF-2) & FAC-19 (NF-3), updating W.B. Board Class 11-12 faculty/subject mappings,
+ * clearing Class 2-4 room overlaps with ROOM-3/ROOM-4, and preserving CBSE Class 11-12, Classes 1-10,
+ * and all user-created manual routines.
+ */
+export function reconcileClasses11To12Routine2027(state: AppStateData): {
+  reconciled: AppStateData;
+  changed: boolean;
+} {
+  const currentTimetable = state.timetable || [];
+  const currentFaculty = state.faculty || [];
+  const currentSubjects = state.subjects || [];
+
+  const needsTimetableUpdate = !currentTimetable.some((s) => s.id === 'TT-WB-11-01');
+  const needsNewFaculty =
+    !currentFaculty.some((f) => f.id === 'FAC-18') ||
+    !currentFaculty.some((f) => f.id === 'FAC-19');
+
+  if (!needsTimetableUpdate && !needsNewFaculty) {
+    return { reconciled: state, changed: false };
+  }
+
+  // 1. Sync W.B. Board Class 11-12 subject faculty, weeklyHours, teachingMode & description mappings
+  const syncedSubjects = currentSubjects.map((sub) => {
+    const initSub = INITIAL_SUBJECTS.find((s) => s.id === sub.id);
+    if (
+      initSub &&
+      (initSub.curriculum === 'W.B. Board' || sub.id.startsWith('SUB-WB-11-') || sub.id.startsWith('SUB-WB-12-')) &&
+      ['11', '12'].includes(sub.classLevel)
+    ) {
+      return {
+        ...sub,
+        facultyId: initSub.facultyId,
+        weeklyHours: initSub.weeklyHours,
+        teachingMode: initSub.teachingMode || sub.teachingMode,
+        description: initSub.description,
+      };
+    }
+    return sub;
+  });
+  const subIdSet = new Set(syncedSubjects.map((s) => s.id));
+  for (const initSub of INITIAL_SUBJECTS) {
+    if (!subIdSet.has(initSub.id)) {
+      syncedSubjects.push(initSub);
+      subIdSet.add(initSub.id);
+    }
+  }
+
+  // 2. Sync faculty assignedSubjectIds & add FAC-18 (NF-2) / FAC-19 (NF-3) if missing
+  const syncedFaculty = currentFaculty.map((fac) => {
+    const initFac = INITIAL_FACULTY.find((f) => f.id === fac.id);
+    if (initFac) {
+      return {
+        ...fac,
+        ...initFac,
+        assignedSubjectIds: initFac.assignedSubjectIds,
+        curriculumFocus: initFac.curriculumFocus,
+        maxWeeklyHours: initFac.maxWeeklyHours,
+        teachingMode: initFac.teachingMode,
+        bio: initFac.bio,
+      };
+    }
+    return fac;
+  });
+  const facIdSet = new Set(syncedFaculty.map((f) => f.id));
+  for (const initFac of INITIAL_FACULTY) {
+    if (!facIdSet.has(initFac.id)) {
+      syncedFaculty.push(initFac);
+      facIdSet.add(initFac.id);
+    }
+  }
+
+  // 3. Replace non-manual seeded W.B. Board Class 11-12 slots with 2027-28 PDF slots
+  //    and align colliding Class 2-4 CBSE rooms to ROOM-5
+  let nextTimetable = currentTimetable;
+  if (needsTimetableUpdate) {
+    const class2To4RoomFixIds = new Set(['TT-CBSE-02-02', 'TT-CBSE-03-02', 'TT-CBSE-04-02']);
+    const preservedSlots = currentTimetable
+      .filter(
+        (s) =>
+          !(
+            (s.curriculum === 'W.B. Board' || s.subjectId?.startsWith('SUB-WB-11-') || s.subjectId?.startsWith('SUB-WB-12-')) &&
+            ['11', '12'].includes(s.classLevel)
+          ) ||
+          !!s.isManual ||
+          !!s.manualRoutineId
+      )
+      .map((s) => {
+        if (class2To4RoomFixIds.has(s.id) && !s.isManual && !s.manualRoutineId) {
+          return { ...s, room: 'ROOM-5' };
+        }
+        return s;
+      });
+    const newWbClass11To12Slots = INITIAL_TIMETABLE.filter(
+      (s) => s.curriculum === 'W.B. Board' && ['11', '12'].includes(s.classLevel)
+    );
+    nextTimetable = deduplicateById([...preservedSlots, ...newWbClass11To12Slots]);
+  }
+
+  return {
+    reconciled: {
+      ...state,
+      subjects: deduplicateById(syncedSubjects),
+      faculty: deduplicateById(syncedFaculty),
+      timetable: nextTimetable,
+    },
+    changed: true,
   };
 }
 

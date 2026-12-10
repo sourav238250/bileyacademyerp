@@ -10,6 +10,10 @@ import {
   DEFAULT_AUTHORIZATION_CONFIG,
   deduplicateById,
   loadInitialState,
+  reconcileClasses5To8Routine2027,
+  reconcileClasses9To10Routine2027,
+  reconcileClasses2To4Routine2027,
+  reconcileClasses11To12Routine2027,
   saveToStorage,
 } from '../utils/storage';
 
@@ -136,7 +140,7 @@ class FirebaseSyncService {
               cleanDeposits.length !== (remoteData.deposits || []).length ||
               cleanTimetable.length !== (remoteData.timetable || []).length;
 
-            const merged: AppStateData = {
+            const rawMerged: AppStateData = {
               students: cleanStudents,
               faculty: cleanFaculty,
               subjects: cleanSubjects,
@@ -156,6 +160,14 @@ class FirebaseSyncService {
               authConfig: remoteData.authConfig || DEFAULT_AUTHORIZATION_CONFIG,
             };
 
+            const step1 = reconcileClasses5To8Routine2027(rawMerged);
+            const step2 = reconcileClasses9To10Routine2027(step1.reconciled);
+            const step3 = reconcileClasses2To4Routine2027(step2.reconciled);
+            const step4 = reconcileClasses11To12Routine2027(step3.reconciled);
+            const merged = step4.reconciled;
+            const hadMigration = step1.changed || step2.changed || step3.changed || step4.changed;
+            const needsCloudSyncBack = hadDuplicates || hadMigration;
+
             const incomingHash = createDataHash(merged);
 
             // Skip if identical to what was already synced
@@ -163,8 +175,8 @@ class FirebaseSyncService {
               return;
             }
 
-            if (hadDuplicates) {
-              // Keep lastSyncedHash stale so the cleaned array is pushed back to Firestore
+            if (needsCloudSyncBack) {
+              // Keep lastSyncedHash stale so the cleaned/migrated payload is pushed back to Firestore
               this.lastSyncedHash = '';
             } else {
               this.lastSyncedHash = incomingHash;
@@ -180,7 +192,7 @@ class FirebaseSyncService {
             onDataReceived(merged, 'cloud');
             setTimeout(() => {
               this.isRemoteUpdateUnderway = false;
-              if (hadDuplicates) {
+              if (needsCloudSyncBack) {
                 this.scheduleCloudPush(merged);
               }
             }, 300);

@@ -34,15 +34,47 @@ export const RoutinePrintModal: React.FC<RoutinePrintModalProps> = ({
   subjects,
   onClose,
 }) => {
+  // Filter slots first so class routine session can be inferred from slots (e.g., 2027 Class 5-8 timetable)
+  const relevantSlots: TimetableSlot[] =
+    type === 'manual' && manualRoutine
+      ? manualRoutine.slots.map((ms) => ({
+          id: ms.id,
+          day: ms.day,
+          timeSlot: ms.timeSlot,
+          classLevel: manualRoutine.classLevel || '10',
+          stream: manualRoutine.stream || 'General',
+          curriculum: ms.curriculum || (manualRoutine.curriculum !== 'Combined' ? manualRoutine.curriculum : undefined),
+          batch: (ms.batch as any) || 'Evening Batch (4:00 PM - 8:30 PM)',
+          subjectId: ms.subjectId || ms.subjectName,
+          facultyId: ms.facultyId || ms.facultyName,
+          room: ms.room,
+          teachingMode: ms.teachingMode,
+          customSubjectName: ms.subjectName,
+          customFacultyName: ms.facultyName,
+          isManual: true,
+          academicSession: manualRoutine.academicSession,
+        }))
+      : type === 'class'
+      ? timetable.filter(
+          (s) =>
+            s.classLevel === classLevel &&
+            (classLevel === '11' || classLevel === '12' ? s.stream === stream : true) &&
+            (!curriculum || s.curriculum === curriculum)
+        )
+      : timetable.filter((s) => s.facultyId === facultyMember?.id);
+
+  const inferredSession =
+    academicSession ||
+    manualRoutine?.academicSession ||
+    (type === 'class' ? relevantSlots.find((s) => s.academicSession)?.academicSession : undefined);
+
   const resolvedSessionLabel = getRoutineSessionDisplayLabel(
-    academicSession || manualRoutine?.academicSession,
+    inferredSession,
     manualRoutine?.curriculum || curriculum,
     manualRoutine?.classLevel || classLevel,
     type === 'manual' ? manualRoutine?.routineType : type
   );
-  const resolvedSessionCode = normalizeRoutineSessionCode(
-    academicSession || manualRoutine?.academicSession
-  );
+  const resolvedSessionCode = normalizeRoutineSessionCode(inferredSession);
 
   const printAreaRef = useRef<HTMLDivElement>(null);
   const [isPrinting, setIsPrinting] = useState(false);
@@ -101,35 +133,6 @@ export const RoutinePrintModal: React.FC<RoutinePrintModalProps> = ({
       setIsDownloadingPdf(false);
     }
   };
-
-  // Filter slots
-  const relevantSlots: TimetableSlot[] =
-    type === 'manual' && manualRoutine
-      ? manualRoutine.slots.map((ms) => ({
-          id: ms.id,
-          day: ms.day,
-          timeSlot: ms.timeSlot,
-          classLevel: manualRoutine.classLevel || '10',
-          stream: manualRoutine.stream || 'General',
-          curriculum: ms.curriculum || (manualRoutine.curriculum !== 'Combined' ? manualRoutine.curriculum : undefined),
-          batch: (ms.batch as any) || 'Evening Batch (4:00 PM - 8:30 PM)',
-          subjectId: ms.subjectId || ms.subjectName,
-          facultyId: ms.facultyId || ms.facultyName,
-          room: ms.room,
-          teachingMode: ms.teachingMode,
-          customSubjectName: ms.subjectName,
-          customFacultyName: ms.facultyName,
-          isManual: true,
-          academicSession: manualRoutine.academicSession,
-        }))
-      : type === 'class'
-      ? timetable.filter(
-          (s) =>
-            s.classLevel === classLevel &&
-            (classLevel === '11' || classLevel === '12' ? s.stream === stream : true) &&
-            (!curriculum || s.curriculum === curriculum)
-        )
-      : timetable.filter((s) => s.facultyId === facultyMember?.id);
 
   // Group slots by day
   const slotsByDay: Record<string, TimetableSlot[]> = {};

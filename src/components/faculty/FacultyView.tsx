@@ -78,6 +78,8 @@ interface FacultyViewProps {
 
 const PRESET_TIME_SLOTS = [
   '06:30 AM - 08:00 AM', // 1 hr 30 mins
+  '06:30 AM - 09:30 AM', // 3 hrs (Primary Combined Block)
+  '06:30 AM - 11:00 AM', // 4 hr 30 mins (Class 4 Combined Block)
   '08:00 AM - 09:30 AM', // 1 hr 30 mins
   '08:30 AM - 10:00 AM', // 1 hr 30 mins
   '09:00 AM - 10:30 AM', // 1 hr 30 mins
@@ -85,14 +87,18 @@ const PRESET_TIME_SLOTS = [
   '10:00 AM - 11:30 AM', // 1 hr 30 mins
   '11:30 AM - 01:00 PM', // 1 hr 30 mins
   '01:00 PM - 02:30 PM', // 1 hr 30 mins
+  '03:00 PM - 04:00 PM', // 1 hr
   '03:00 PM - 04:30 PM', // 1 hr 30 mins
   '04:00 PM - 05:30 PM', // 1 hr 30 mins
+  '04:00 PM - 07:00 PM', // 3 hrs (Primary Combined Block)
+  '04:00 PM - 08:30 PM', // 4 hr 30 mins (Class 4 Combined Block)
   '04:30 PM - 06:00 PM', // 1 hr 30 mins
   '05:00 PM - 06:30 PM', // 1 hr 30 mins
   '05:30 PM - 07:00 PM', // 1 hr 30 mins
   '06:00 PM - 07:30 PM', // 1 hr 30 mins
   '06:30 PM - 08:00 PM', // 1 hr 30 mins
   '07:00 PM - 08:30 PM', // 1 hr 30 mins
+  '08:30 PM - 09:30 PM', // 1 hr
 ];
 
 const BATCH_OPTIONS: BatchShift[] = [
@@ -852,17 +858,33 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
                             ? 'bg-blue-100 text-blue-900 border-blue-300'
                             : 'bg-emerald-100 text-emerald-900 border-emerald-300'
                         }`}>
-                          {Number(selectedClassRoutine) <= 5
-                            ? 'Primary: Mon, Wed & Fri'
-                            : selectedClassRoutine === '7' || selectedClassRoutine === '8'
-                            ? 'Upper Primary: Tue, Thu, Sat & Sun'
-                            : Number(selectedClassRoutine) <= 8
-                            ? 'Upper Primary: Tue, Thu & Sat'
-                            : 'Board Special: Mon to Sun (7 Days)'}
+                          {selectedClassRoutine === '1'
+                            ? 'Primary: Mon & Wed'
+                            : selectedClassRoutine === '2'
+                            ? '2027 Schedule: WB (Tue & Sat) | CBSE (Tue & Wed)'
+                            : selectedClassRoutine === '3'
+                            ? '2027 Schedule: WB (Mon & Wed) | CBSE (Thu & Fri)'
+                            : selectedClassRoutine === '4'
+                            ? '2027 Schedule: WB (Sat & Sun) | CBSE (Mon & Sun)'
+                            : selectedClassRoutine === '5'
+                            ? '2027 Schedule: WB (Wed, Fri–Sun) | CBSE (Mon, Tue, Thu)'
+                            : selectedClassRoutine === '6'
+                            ? '2027 Schedule: Mon, Tue, Thu & Fri'
+                            : selectedClassRoutine === '7'
+                            ? '2027 Schedule: Tue–Sun'
+                            : selectedClassRoutine === '8'
+                            ? '2027 Schedule: Mon–Thu, Sat & Sun'
+                            : selectedClassRoutine === '9'
+                            ? '2027 Schedule: WB (Mon–Wed, Sat–Sun) | CBSE (Mon, Sat–Sun)'
+                            : selectedClassRoutine === '10'
+                            ? '2027 Schedule: WB (Mon–Fri) | CBSE (Mon–Wed, Sat–Sun)'
+                            : '2027 Schedule: WB (Mon–Fri & Sun) | CBSE (Mon–Wed, Sat)'}
                         </span>
                       </div>
                       <p className="text-xs text-purple-900 font-medium">
-                        {classSlots.length} Total Scheduled Lecture Periods (1 hr 30 mins each)
+                        {['2', '3', '4'].includes(selectedClassRoutine)
+                          ? `${classSlots.length} Combined All-Subjects Sessions (1 hr / per subject)`
+                          : `${classSlots.length} Total Scheduled Lecture Periods (1 hr to 1 hr 30 mins each)`}
                       </p>
                     </div>
                   </div>
@@ -872,15 +894,19 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
                       <span className="text-[10px] text-slate-500 uppercase font-bold block">Class Mentor</span>
                       <strong className="text-slate-800">
                         {selectedClassRoutine === '12' || selectedClassRoutine === '11'
-                          ? 'Dr. Anirban Mukherjee / Mr. Buddhadev Chakraborty'
-                          : Number(selectedClassRoutine) >= 9
-                          ? 'Mr. Buddhadev Chakraborty / Mr. Soumyadip Dinda'
+                          ? 'Mr. Buddhadev Chakraborty / Mr. Soumyadip Dinda / Mr. Sanjay Dinda / Mr. Sourav Dinda / NF-2 / NF-3 (WB) • Dr. Anirban Mukherjee / PKB (CBSE)'
+                          : selectedClassRoutine === '10'
+                          ? 'Mr. Buddhadev Chakraborty / Mr. Pranab Bhattacharjya (PKB) / Ayan Sir / Mr. Sanjay Dinda / Mr. Sourav Dinda'
+                          : selectedClassRoutine === '9'
+                          ? 'Mr. Buddhadev Chakraborty / Mr. Soumyadip Dinda / Ayan Sir / Mr. Sanjay Dinda / Mr. Sourav Dinda'
                           : selectedClassRoutine === '8'
-                          ? 'Mr. Ayan Dinda / Mr. Buddhadev Chakraborty'
+                          ? 'Mr. Buddhadev Chakraborty / Mr. Soumyadip Dinda / Soumi Madam / Mr. Sanjay Dinda'
                           : selectedClassRoutine === '7'
-                          ? 'Mr. Ayan Dinda / Mr. Sourav Dinda'
+                          ? 'Mr. Pranab Bhattacharjya (PKB) / Mr. Sourav Dinda / Soumi Madam / Aritri Madam'
                           : selectedClassRoutine === '6'
-                          ? 'Mr. Sourav Dinda / Ms. Sharmila Bose'
+                          ? 'Mr. Sourav Dinda / Aritri Madam / Mr. Tanay Mondal'
+                          : selectedClassRoutine === '5'
+                          ? 'Mrs. Madhumita Maity Dinda / Monalisa Maity / Aritri Madam'
                           : 'Mrs. Madhumita Maity Dinda / Monalisa Maity / Mr. Subhadip Dinda'}
                       </strong>
                     </div>
@@ -1820,7 +1846,10 @@ export const FacultyView: React.FC<FacultyViewProps> = ({
                 <div className="space-y-4">
                   {distinctTimeSlots.map((timeSlot) => {
                     const slotsInThisTime = daySlots.filter((s) => s.timeSlot === timeSlot);
-                    const occupiedRooms = new Map<string, TimetableSlot>(slotsInThisTime.map((s) => [s.room, s]));
+                    const physicalSlotsInTime = slotsInThisTime.filter(
+                      (s) => !s.room.includes('Online') && s.teachingMode !== 'Online'
+                    );
+                    const occupiedRooms = new Map<string, TimetableSlot>(physicalSlotsInTime.map((s) => [s.room, s]));
                     const concurrentCount = occupiedRooms.size;
                     const isAtMaxLimit = concurrentCount >= MAX_CONCURRENT_ROOMS;
                     const isOverLimit = concurrentCount > MAX_CONCURRENT_ROOMS;

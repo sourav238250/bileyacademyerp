@@ -30,41 +30,9 @@ export function generateRoutinePDF(options: RoutinePDFOptions): jsPDF {
     subjects,
   } = options;
 
-  const resolvedCurriculum = manualRoutine?.curriculum || curriculum;
-  const resolvedClassLevel = manualRoutine?.classLevel || classLevel;
-  const resolvedSessionLabel = getRoutineSessionDisplayLabel(
-    academicSession || manualRoutine?.academicSession,
-    resolvedCurriculum,
-    resolvedClassLevel,
-    type === 'manual' ? manualRoutine?.routineType : type
-  );
-  const resolvedSessionCode = normalizeRoutineSessionCode(
-    academicSession || manualRoutine?.academicSession
-  );
-  const badgeSessionText =
-    type === 'manual' && manualRoutine?.routineType !== 'class'
-      ? `Session: ${resolvedSessionCode}`
-      : resolvedCurriculum && resolvedCurriculum !== 'Combined'
-      ? isAprilToMarchCalendar(resolvedCurriculum, resolvedClassLevel)
-        ? `Session: ${resolvedSessionCode === '2027' ? '2027–28' : '2026–27'} (Apr–Mar)`
-        : `Session: ${resolvedSessionCode} (Jan–Dec)`
-      : `Session: ${resolvedSessionCode}`;
-
-  const doc = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4',
-  });
-
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const margin = 12;
-  const contentWidth = pageWidth - margin * 2;
-  let y = 14;
-
   const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-  // Filter slots
+  // Filter slots first so class routine session can be inferred from slots (e.g., 2027 Class 5-8 timetable)
   const relevantSlots: TimetableSlot[] =
     type === 'manual' && manualRoutine
       ? manualRoutine.slots.map((ms) => ({
@@ -91,6 +59,41 @@ export function generateRoutinePDF(options: RoutinePDFOptions): jsPDF {
             (!curriculum || s.curriculum === curriculum)
         )
       : timetable.filter((s) => s.facultyId === facultyMember?.id);
+
+  const inferredSession =
+    academicSession ||
+    manualRoutine?.academicSession ||
+    (type === 'class' ? relevantSlots.find((s) => s.academicSession)?.academicSession : undefined);
+
+  const resolvedCurriculum = manualRoutine?.curriculum || curriculum;
+  const resolvedClassLevel = manualRoutine?.classLevel || classLevel;
+  const resolvedSessionLabel = getRoutineSessionDisplayLabel(
+    inferredSession,
+    resolvedCurriculum,
+    resolvedClassLevel,
+    type === 'manual' ? manualRoutine?.routineType : type
+  );
+  const resolvedSessionCode = normalizeRoutineSessionCode(inferredSession);
+  const badgeSessionText =
+    type === 'manual' && manualRoutine?.routineType !== 'class'
+      ? `Session: ${resolvedSessionCode}`
+      : resolvedCurriculum && resolvedCurriculum !== 'Combined'
+      ? isAprilToMarchCalendar(resolvedCurriculum, resolvedClassLevel)
+        ? `Session: ${resolvedSessionCode === '2027' ? '2027–28' : '2026–27'} (Apr–Mar)`
+        : `Session: ${resolvedSessionCode} (Jan–Dec)`
+      : `Session: ${resolvedSessionCode}`;
+
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 12;
+  const contentWidth = pageWidth - margin * 2;
+  let y = 14;
 
   // Group slots by day
   const slotsByDay: Record<string, TimetableSlot[]> = {};
